@@ -446,3 +446,32 @@ test_rollback :: proc(t: ^testing.T) {
 	basic_sanity_test(t, mem.rollback_stack_allocator(&rb), N / 8)
 	basic_sanity_test(t, mem.rollback_stack_allocator(&rb), N / 8)
 }
+
+@test
+test_check_zero_ptr :: proc(t: ^testing.T) {
+	// Every byte outside `[offset, offset+n)` is non-zero, so a read past
+	// either end of the range changes the result.
+	Aligned :: struct #align(align_of(uintptr)) {
+		buf: [48]byte,
+	}
+	for offset in 0..<16 {
+		for n in 0..=24 {
+			a: Aligned
+			for &b in a.buf {
+				b = 0xAA
+			}
+			for i in offset..<offset+n {
+				a.buf[i] = 0
+			}
+			testing.expectf(t, mem.check_zero_ptr(&a.buf[offset], n),
+				"offset %d, len %d: zeroed range reported as non-zero", offset, n)
+
+			for i in offset..<offset+n {
+				a.buf[i] = 1
+				testing.expectf(t, !mem.check_zero_ptr(&a.buf[offset], n),
+					"offset %d, len %d: non-zero byte at %d not detected", offset, n, i - offset)
+				a.buf[i] = 0
+			}
+		}
+	}
+}

@@ -288,9 +288,11 @@ check_zero_ptr :: proc(ptr: rawptr, len: int) -> bool {
 	case 8: return intrinsics.unaligned_load((^u64)(ptr)) == 0
 	}
 	start := uintptr(ptr)
-	start_aligned := align_forward_uintptr(start, align_of(uintptr))
 	end := start + uintptr(len)
-	end_aligned := align_backward_uintptr(end, align_of(uintptr))
+	// Clamp both bounds into `[start, end]`: when the range lies inside a single
+	// word, aligning forward passes `end` and aligning backward precedes `start`.
+	start_aligned := min(align_forward_uintptr(start, align_of(uintptr)), end)
+	end_aligned := max(align_backward_uintptr(end, align_of(uintptr)), start_aligned)
 	for b in start..<start_aligned {
 		if (^byte)(b)^ != 0 {
 			return false
